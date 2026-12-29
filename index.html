@@ -1563,6 +1563,7 @@ function wrapLines(str, maxW, size) {
 }
 
 function drawBossIcon(k, x, y, sc, t) {
+  if (NEOB[k] && NEOB[k].gen) { ctx.save(); ctx.translate(x, y); ctx.scale(sc, sc); drawGenShape(NEOB[k].gen, 60, t, TYPES[NEOB[k].shot], null, 0, null); ctx.restore(); return; }
   ctx.save(); ctx.translate(x, y); ctx.scale(sc, sc); ctx.lineJoin = 'round'; ctx.lineWidth = 4; ctx.strokeStyle = '#14122e';
   const glow = (c, r) => { const g = ctx.createRadialGradient(0, 0, r * .25, 0, 0, r); g.addColorStop(0, c); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r, 0, 6.28); ctx.fill(); };
   const eye = (ex, ey, r, c) => { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ex, ey, r, 0, 6.28); ctx.fill(); ctx.stroke(); ctx.fillStyle = c || '#14122e'; ctx.beginPath(); ctx.arc(ex + r * .2, ey, r * .5, 0, 6.28); ctx.fill(); };
@@ -1641,7 +1642,7 @@ function drawStory(t) {
 }
 let alb = { tab: 0, page: 0, sel: 0 };
 const ALB_PER = 20, ALB_TABS = ['ENEMIGOS', 'JEFES', 'MASCOTAS'];
-const albList = () => alb.tab === 0 ? Object.keys(TYPES) : alb.tab === 1 ? BOSS_KINDS : ITEMS.filter(i => i.cat === 'pet');
+const albList = () => alb.tab === 0 ? Object.keys(TYPES).filter(k => !TYPES[k].vbase && !TYPES[k].gen) : alb.tab === 1 ? BOSS_KINDS : ITEMS.filter(i => i.cat === 'pet');
 function albKnown(e) { const sn = seenOf(); return alb.tab === 0 ? !!sn.e[e] : alb.tab === 1 ? !!(sn.b[e] || sn.s[e]) : !!save.own[e.id]; }
 function albButtons() {
   const bs = ALB_TABS.map((n, i) => ({ x: 60 + i * 230, y: 76, w: 210, h: 34, fs: 14, label: n, active: alb.tab === i, action: () => { alb.tab = i; alb.page = 0; alb.sel = 0; } }));
@@ -1792,7 +1793,7 @@ function drawRecords(t) {
     ks.forEach((k, i) => { const y = 182 + i * 33, r = h.d[k]; text(fmtFull(k), 250, y, 17, '#ffffff', 'left'); text(r.w ? '¡Superado!' : `Etapa ${r.s}/5`, 570, y, 17, r.w ? '#7ef0a8' : '#ffd23f', 'right'); });
   } else if (recTab === 3) { drawRank();
   } else {
-    const rows = [['Nivel más alto', `${save.maxLevel + 1} de ${LEVELS.length}`], ['Veces que has completado el juego', save.wins || 0], ['Mejor oleada del modo infinito', save.endBest || 0], ['Desafíos diarios superados', Object.keys(h.d).filter(k => h.d[k].w).length], ['Racha actual', save.streak || 0], ['Mejor racha', h.bs || 0], ['Mejor puntuación total', save.bestTotal || 0], ['Cristales de mejora', save.gems || 0], ['Tiempo de juego', fmtPlay(save.playSec || 0)]];
+    const rows = [['Nivel más alto', `${Math.min(save.maxLevel, LEVELS.length - 1) + 1} de ${LEVELS.length}`], ['Veces que has completado el juego', save.wins || 0], ['Mejor oleada del modo infinito', save.endBest || 0], ['Desafíos diarios superados', Object.keys(h.d).filter(k => h.d[k].w).length], ['Racha actual', save.streak || 0], ['Mejor racha', h.bs || 0], ['Mejor puntuación total', save.bestTotal || 0], ['Cristales de mejora', save.gems || 0], ['Tiempo de juego', fmtPlay(save.playSec || 0)]];
     rows.forEach((r, i) => { const y = 168 + i * 38; text(r[0], 200, y, 17, '#c9d3ff', 'left'); text(String(r[1]), 600, y, 20, '#ffe27a', 'right'); });
   }
 }
@@ -1972,6 +1973,7 @@ function star4(x, y, r, c) {
   ctx.lineTo(x, y + r * 1.6); ctx.lineTo(x - r * .4, y + r * .4); ctx.lineTo(x - r * 1.6, y); ctx.lineTo(x - r * .4, y - r * .4); ctx.closePath(); ctx.fill();
 }
 function drawMeteorReal(m) {
+  if (m.gx) { drawGen(m); return; }
   if (m.kind) { drawOrb(m); return; }
   if (m.boom) { drawBoom(m); return; }
   if (m.neo) { drawNeo(m); return; }
@@ -2036,7 +2038,7 @@ let save = freshSave();
 let accountMsg = '', shopMsg = '', shopBack = 'menu';
 function sanitizeSave(s) {
   const o = freshSave(); s = s || {};
-  o.maxLevel = clamp(parseInt(s.maxLevel) || 0, 0, LEVELS.length - 1);
+  o.maxLevel = clamp(parseInt(s.maxLevel) || 0, 0, LEVELS.length); // LEVELS.length = esperando los niveles nuevos del lunes
   if ((parseInt(s.wins) || 0) > 0 && o.maxLevel >= 49) o.maxLevel = Math.max(o.maxLevel, 50); // quien ya venció al Rey del Caos, desbloquea el nivel 51
   if ((parseInt(s.wins) || 0) > 0) o.maxLevel = Math.max(o.maxLevel, o.maxLevel >= 30 ? 31 : 20); // quien ya ganó, desbloquea el nivel 21
   o.bestTotal = Math.max(0, parseInt(s.bestTotal) || 0);
@@ -2427,7 +2429,7 @@ let rings = []; // ondas de choque (robots pulso y jefes)
 let ward = { cat: 0 }, wardMsg = '', wardBack = 'menu', giftT = 0; // vestuario
 const maxLives = () => dailyMod === 'tres' ? 3 : START_LIVES + upLv('heart');
 const meteorTarget = () => CUR().base + Math.floor(score / 3) + (dailyMod === 'multitud' ? 3 : 0);
-const meteorSpeed = () => (dailyMod === 'rapidos' ? 1.25 : 1) * (100 + Math.min(level, 19) * 16 + Math.max(0, Math.min(level, 49) - 19) * 4 + Math.max(0, level - 49) * 1.5 + score * 8); // tras el nivel 20 sube más despacio
+const meteorSpeed = () => (dailyMod === 'rapidos' ? 1.25 : 1) * (CUR().wmul || 1) * (100 + Math.min(level, 19) * 16 + Math.max(0, Math.min(level, 49) - 19) * 4 + Math.max(0, Math.min(level, 99) - 49) * 1.5 + score * 8); // tras el nivel 20 sube más despacio
 
 function startGame(from = 0, useCp = false) {
   mode = null; modeLv = null; dailyMod = null;
@@ -2459,10 +2461,11 @@ function levelComplete() {
   if (gameTime - lvT0 < 25) save.st.fast++;
   if (CUR().boss) save.st.boss++;
   burst(W / 2, H / 2, 80, ['#7fe9ff', '#ffd23f', '#ff8ad8', '#fff'], 420, 1.4);
-  const bonus = (CUR().boss ? 10 + Math.floor(level / 5) * 2 : 3 + Math.floor(level / 10)) + upLv('gemx'); // cristales de mejora por superar el nivel
+  const bonus = (CUR().boss ? 10 + Math.floor(Math.min(level, 99) / 5) * 2 : 3 + Math.floor(Math.min(level, 99) / 10)) + upLv('gemx'); // cristales de mejora por superar el nivel
   save.gems = (save.gems || 0) + bonus; save.cp = null;
   if (level === 49) save.wins = (save.wins || 0) + 1; // el Rey del Caos cae: primera victoria, ¡pero la galaxia es más grande!
-  if (level === LEVELS.length - 1) { save.wins = (save.wins || 0) + 1; recordProgress(); state = 'credits'; credT = 0; sfx.win(); return; } // al terminar el nivel 100 salen los créditos
+  if (level === 99) save.wins = (save.wins || 0) + 1; // primera victoria del juego base (nivel 100)
+  if (level === LEVELS.length - 1) { save.maxLevel = Math.max(save.maxLevel, level + 1); recordProgress(); rkSoon(); state = 'credits'; credT = 0; sfx.win(); return; } // los créditos salen al superar el ÚLTIMO nivel disponible (el 100 o el último semanal)
   const heal = lives < maxLives();
   level++; if (heal) lives++;
   save.maxLevel = Math.max(save.maxLevel, level); recordProgress(); rkSoon();
@@ -2596,6 +2599,58 @@ function pickTypes(rng, tiers, k, avoid) {
   return out;
 }
 const rgbaTint = rng => `rgba(${30 + Math.floor(rng() * 200)},${30 + Math.floor(rng() * 200)},${30 + Math.floor(rng() * 200)},0.15)`;
+/* ===== NIVELES SEMANALES: cada lunes se añaden solos 10 niveles (20 enemigos + 1 jefe) a partir del nivel 101 ===== */
+const WEEK1 = new Date(2026, 11, 28); // lunes de la semana 1
+const mondayOf = d => { const m = new Date(d.getFullYear(), d.getMonth(), d.getDate()); m.setDate(m.getDate() - ((m.getDay() + 6) % 7)); return m; };
+const weekNow = () => Math.max(0, Math.round((mondayOf(new Date()) - WEEK1) / 604800000) + 1);
+function hsl2hex(h, s, l) { h = ((h % 360) + 360) % 360; s /= 100; l /= 100; const k = n => (n + h / 30) % 12, a = s * Math.min(l, 1 - l), f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1))); return '#' + [f(0), f(8), f(4)].map(x => Math.round(x * 255).toString(16).padStart(2, '0')).join(''); }
+const GEN_MV = { onda: ['Ondula', 1], rebota: ['Rebota por la pantalla', 2], orbita: ['Orbita en círculos', 2], espiral: ['Vuela en espiral', 2], acecha: ['Te acecha despacio', 3], salta: ['Salta cerca de ti', 3], embiste: ['Se carga y embiste', 3] };
+const GEN_AT = { ninguno: ['', 0], apunta: ['Dispara a donde estás.', 1], minas: ['Suelta minas.', 1], radial: ['Estalla en una corona de disparos.', 2], anillo: ['Lanza ondas de choque.', 2], rafaga: ['Dispara ráfagas de tres.', 2] };
+const GEN_N1 = ['Gusano', 'Medusa', 'Centinela', 'Espectro', 'Araña', 'Escarabajo', 'Orbe', 'Serpiente', 'Polilla', 'Esfinge', 'Tótem', 'Larva', 'Cangrejo', 'Mantis', 'Hongo', 'Nube', 'Cristal', 'Gólem', 'Raya', 'Pulpo'];
+const GEN_N2 = ['lunar', 'de ceniza', 'solar', 'abisal', 'de escarcha', 'carmesí', 'eléctrico', 'de cristal', 'dorado', 'de neón', 'rúnico', 'venenoso', 'estelar', 'de óxido', 'zafiro', 'nocturno', 'ígneo', 'marino', 'cuántico', 'de seda'];
+const BOSS_N1 = ['DEVASTADOR', 'CENTINELA', 'LEVIATÁN', 'ORÁCULO', 'VERDUGO', 'ARQUITECTO', 'PRESAGIO', 'EMPERADOR', 'CAZADOR', 'GUARDIÁN', 'TEJEDOR', 'DEVORADOR'];
+const BOSS_N2 = ['DE LAS CENIZAS', 'DEL ABISMO', 'ESTELAR', 'DEL HIELO NEGRO', 'ESCARLATA', 'DE LOS ECOS', 'ETERNO', 'DEL ALBA ROTA', 'DE CRISTAL VIVO', 'DEL VACÍO DORADO', 'SIN NOMBRE', 'DE LA TORMENTA'];
+const WK_USED = {};
+const romanN = n => { const t = [[40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']]; let s = ''; for (const [v, r] of t) while (n >= v) { s += r; n -= v; } return s; };
+const uniqName = b => { const c = WK_USED[b] = (WK_USED[b] || 0) + 1; return c === 1 ? b : b + ' ' + romanN(c); };
+function pickOne(rng, arr) { return arr.splice(Math.floor(rng() * arr.length), 1)[0]; }
+function makeGenEnemy(rng, id, n1, n2) {
+  const mvK = Object.keys(GEN_MV), atK = Object.keys(GEN_AT), mv = mvK[Math.floor(rng() * mvK.length)], at = atK[Math.floor(rng() * atK.length)], hue = Math.floor(rng() * 360);
+  const G = { body: Math.floor(rng() * 5), n: 3 + Math.floor(rng() * 6), eyes: 1 + Math.floor(rng() * 3), mv, at, r: Math.round(20 + rng() * 12), sp: +(0.6 + rng() * 0.45).toFixed(2), cd: +(2.4 + rng() * 1.6).toFixed(2), score: GEN_MV[mv][1] + GEN_AT[at][1] };
+  TYPES[id] = { name: uniqName(n1 + ' ' + n2), desc: GEN_MV[mv][0] + '. ' + GEN_AT[at][0], body: [hsl2hex(hue, 75, 78), hsl2hex(hue, 65, 52), hsl2hex(hue, 55, 24)], fire: [hsl2hex(hue + 25, 90, 52), hsl2hex(hue + 45, 95, 66), hsl2hex(hue + 60, 100, 88)], gen: G };
+  CAP[id] = G.at === 'ninguno' ? 3 : 2;
+  return id;
+}
+function makeGenBoss(rng, w, minions) {
+  const id = 'w' + w + 'b', hue = Math.floor(rng() * 360), n1 = pickOne(rng, BOSS_N1.slice()), n2 = pickOne(rng, BOSS_N2.slice()), name = uniqName('EL ' + n1 + ' ' + n2);
+  const pal = { name: 'Disparo', desc: '', body: [hsl2hex(hue, 75, 80), hsl2hex(hue, 70, 52), hsl2hex(hue, 60, 22)], fire: [hsl2hex(hue + 20, 95, 55), hsl2hex(hue + 40, 100, 70), '#ffffff'] };
+  TYPES[id + 's'] = pal;
+  const acts = [() => ['R', 6 + Math.floor(rng() * 6)], () => ['F', 3 + Math.floor(rng() * 4), +(0.16 + rng() * 0.12).toFixed(2)], () => ['RING'], () => ['B', 2 + Math.floor(rng() * 3)], () => ['X'], () => ['D', 5 + Math.floor(rng() * 4)]];
+  const script = [3, 3, 4].map(n => Array.from({ length: n }, () => acts[Math.floor(rng() * acts.length)]()));
+  const specials = ['cols', 'blasts', 'nets', 'dark', 'minion'];
+  const g = { body: Math.floor(rng() * 5), n: 5 + Math.floor(rng() * 5), eyes: 0, mv: 'x', at: 'x', r: 64, sp: 1, cd: 3, score: 9 };
+  const W2 = Math.min(10, Math.floor((w - 1) / 3));
+  NEOB[id] = { name, marks: [7 + W2, 15 + W2], shot: id + 's', minions: [[minions[0], minions[1]], [minions[1], minions[2]], [minions[2], minions[3], minions[0]]], gen: g, script, rate: [+(2.4 - Math.min(.5, w * .02)).toFixed(2), +(2.1 - Math.min(.4, w * .02)).toFixed(2), +(1.8 - Math.min(.3, w * .02)).toFixed(2)], spiral: rng() < .6, special: specials[Math.floor(rng() * specials.length)] };
+  BOSS_TITLE[id] = name; BOSS_COL[id] = hsl2hex(hue, 85, 70);
+  BOSS_STORY[id] = ['Nadie sabe de dónde salió ' + name.toLowerCase().replace(/^el /, 'el ') + ', pero su sombra ya cubre la galaxia esta semana.', 'Trae consigo criaturas que nadie había visto jamás, y quiere todos los cristales para sí.', 'Recoge cristales para herirlo. Cuando llegue el lunes, otro enemigo ocupará su lugar.'];
+  return id;
+}
+function addWeeklyLevels() {
+  const N = Math.min(weekNow(), 150);
+  for (let w = 1; w <= N; w++) {
+    const mon = new Date(WEEK1.getFullYear(), WEEK1.getMonth(), WEEK1.getDate() + 7 * (w - 1)), rng = mkRng(hashStr('GG-WEEK-' + dayStr(mon)));
+    const n1 = GEN_N1.slice(), n2 = GEN_N2.slice(), ids = [];
+    for (let k = 0; k < 20; k++) ids.push(makeGenEnemy(rng, 'w' + w + 'e' + k, pickOne(rng, n1), pickOne(rng, n2)));
+    const sel = ids.sort((a, b) => TYPES[a].gen.score - TYPES[b].gen.score);
+    const up = Math.min(6, Math.floor((w - 1) / 4)), bp = Math.min(2, Math.floor((w - 1) / 8)), wm = Math.min(1.6, 1 + 0.03 * (w - 1));
+    const bossId = makeGenBoss(rng, w, [sel[14], sel[16], sel[18], sel[19]]);
+    for (let i = 0; i < 9; i++) LEVELS.push({ name: 'Semana ' + w + '·' + (i + 1), goal: 8 + i + up, base: 4 + Math.floor(i / 2) + bp, types: [sel[2 * i], sel[2 * i + 1]], tint: rgbaTint(rng), weekly: w, wmul: wm });
+    LEVELS.push({ name: 'Jefe sem. ' + w, goal: 20 + Math.min(14, w - 1) , base: 2, boss: bossId, types: [sel[18], sel[19]], tint: rgbaTint(rng), weekly: w, wmul: wm });
+  }
+}
+
+addWeeklyLevels();
+let lvPage = 0;
 function endlessLevel(n, rng) {
   if (n % 10 === 0) {
     const kind = MODE_BOSSES[(n / 10 - 1) % MODE_BOSSES.length];
@@ -2788,7 +2843,7 @@ function drawAdmin(t) {
   } else if (adminPage === 2) {
     UPGRADES.forEach((U, i) => { const c = upCell(i); text(`${U.name}  ${upLv(U.id)}/${U.max}`, c.x, c.y + 15, 15, upLv(U.id) >= U.max ? '#ffd23f' : '#fff', 'left'); });
   } else {
-    { const sn = seenOf(); text(`Álbum: enemigos ${Object.keys(sn.e).length}/${Object.keys(TYPES).length}  ·  jefes ${Object.keys(sn.b).length}/${BOSS_KINDS.length}  ·  historias leídas ${Object.keys(sn.s).length}/${BOSS_KINDS.length}  ·  mascotas ${ITEMS.filter(i => i.cat === 'pet' && save.own[i.id]).length}/${ITEMS.filter(i => i.cat === 'pet').length}`, W / 2, 470, 13, '#c9d3ff'); }
+    { const sn = seenOf(); text(`Álbum: enemigos ${Object.keys(sn.e).filter(k => TYPES[k] && !TYPES[k].vbase && !TYPES[k].gen).length}/${Object.keys(TYPES).filter(k => !TYPES[k].vbase && !TYPES[k].gen).length}  ·  jefes ${Object.keys(sn.b).length}/${BOSS_KINDS.length}  ·  historias leídas ${Object.keys(sn.s).length}/${BOSS_KINDS.length}  ·  mascotas ${ITEMS.filter(i => i.cat === 'pet' && save.own[i.id]).length}/${ITEMS.filter(i => i.cat === 'pet').length}`, W / 2, 470, 13, '#c9d3ff'); }
     text(`Logros: ${ACH.filter(a => save.ach[a.id]).length}/${ACH.length}   ·   Accesorios: ${Object.keys(save.own || {}).filter(k => save.own[k]).length}/${Object.keys(ITEM).length}`, W / 2, 150, 20, '#7fe9ff');
   }
 }
@@ -3065,7 +3120,8 @@ function updateNeoBoss(dt) {
       b.shootT -= dt;
       if (b.shootT <= 0) {
         b.n++; const n = b.n;
-        if (K === 'coloso') {
+        if (N.gen) { bossScript(N, ph, n, { radial, fan, ring, boom, shotAt }); b.shootT = N.rate[ph - 1]; }
+        else if (K === 'coloso') {
           if (ph === 1) { if (n % 2) radial(4, (n % 4 === 1 ? 0 : Math.PI / 4)); else fan(3, .25); b.shootT = 2.3; }
           else { const q = n % 3; if (q === 0) { radial(4, 0); radial(4, Math.PI / 4); } else if (q === 1) fan(5, .2); else { const ay = player.y; shotAt(-10, ay, 0, 230, 'espejo'); shotAt(W + 10, ay, Math.PI, 230, 'espejo'); shotAt(-10, ay - 60, 0, 230, 'espejo'); shotAt(W + 10, ay + 60, Math.PI, 230, 'espejo'); } b.shootT = ph === 2 ? 2.0 : 1.7; }
         } else if (K === 'solar') {
@@ -3086,10 +3142,11 @@ function updateNeoBoss(dt) {
         }
         tone(110, .18, 'square', .06, -50);
       }
-      if (ph === 3 && (K === 'solar' || K === 'reina' || K === 'corazon')) { b.spT -= dt; if (b.spT <= 0) { shot(b.sa, 165); b.sa += .55; b.spT = .26; } }
+      if (ph === 3 && (K === 'solar' || K === 'reina' || K === 'corazon' || (N.gen && N.spiral))) { b.spT -= dt; if (b.spT <= 0) { shot(b.sa, 165); b.sa += .55; b.spT = .26; } }
       b.bcd -= dt;
       if (b.bcd <= 0) {
-        if (K === 'coloso') { if (ph >= 3) { darkT = 2.6; b.bcd = 8; } else { b.bcd = 8; if (ph === 2) { shotAt(-10, rand(100, H - 60), 0, 230, 'espejo'); shotAt(W + 10, rand(100, H - 60), Math.PI, 230, 'espejo'); } } }
+        if (N.gen) { if (ph >= 2) { if (N.special === 'cols') cols(ph === 3 ? 4 : 3); else if (N.special === 'blasts') blasts(ph === 3 ? 6 : 4); else if (N.special === 'nets') nets(ph === 3 ? 6 : 4); else if (N.special === 'dark') darkT = 2.6; else spawnMinion(N.minions[ph - 1][0], b.x, b.y + 40); } b.bcd = ph === 3 ? 4.5 : 6; }
+        else if (K === 'coloso') { if (ph >= 3) { darkT = 2.6; b.bcd = 8; } else { b.bcd = 8; if (ph === 2) { shotAt(-10, rand(100, H - 60), 0, 230, 'espejo'); shotAt(W + 10, rand(100, H - 60), Math.PI, 230, 'espejo'); } } }
         else if (K === 'solar') { if (ph >= 2) { cols(ph === 3 ? 4 : 3); tone(700, .15, 'sine', .05, 400); } b.bcd = ph === 3 ? 4.5 : 6; }
         else if (K === 'tiempo') { if (ph >= 2) blasts(ph === 3 ? 6 : 4); b.bcd = ph === 3 ? 4.5 : 5.5; }
         else if (K === 'reina') { nets(ph === 3 ? 6 : ph === 2 ? 5 : 3); b.bcd = 5; }
@@ -3126,7 +3183,8 @@ function drawNeoBoss(t) {
   if (K === 'reina') { ctx.strokeStyle = 'rgba(210,150,255,0.35)'; ctx.lineWidth = 3; for (let k = 0; k < 3; k++) { const a0 = t * 2.5 + k * 2.09; ctx.beginPath(); ctx.arc(0, 0, 150 + k * 45, a0, a0 + 1.5); ctx.stroke(); } }
   ctx.lineJoin = 'round'; ctx.lineWidth = 4; ctx.strokeStyle = '#14122e';
   const g = ctx.createRadialGradient(-R * .3, -R * .3, 4, 0, 0, R * 1.2); g.addColorStop(0, P.body[0]); g.addColorStop(.55, P.body[1]); g.addColorStop(1, P.body[2]); ctx.fillStyle = g;
-  if (K === 'coloso') {
+  if (NEOB[K].gen) { drawGenShape(NEOB[K].gen, R, t, P, null, 0, null); }
+  else if (K === 'coloso') {
     ctx.beginPath(); ctx.moveTo(0, -R * 1.25); ctx.lineTo(R * .85, -R * .3); ctx.lineTo(R * .6, R * .95); ctx.lineTo(0, R * 1.1); ctx.lineTo(-R * .6, R * .95); ctx.lineTo(-R * .85, -R * .3); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, -R * 1.25); ctx.lineTo(-R * .2, R * 1.05); ctx.moveTo(0, -R * 1.25); ctx.lineTo(R * .25, R * 1.05); ctx.moveTo(-R * .85, -R * .3); ctx.lineTo(R * .85, -R * .3); ctx.stroke();
   } else if (K === 'solar') {
@@ -3155,13 +3213,105 @@ function drawNeoBoss(t) {
 function pickType() {
   const pool = [];
   CUR().types.forEach(t => {
-    if (CAP[t] && meteors.filter(m => m.type === t).length >= CAP[t]) return;
+    const tb = (TYPES[t] && TYPES[t].vbase) || t;
+    if (CAP[tb] && meteors.filter(m => m.type === tb).length >= CAP[tb]) return;
     for (let i = 0; i < (t === 'roca' || t === 'marciano' ? 3 : 2); i++) pool.push(t);
   });
   return pool.length ? pool[Math.floor(Math.random() * pool.length)] : 'roca';
 }
+function makeGen(id) {
+  const V = TYPES[id], G = V.gen, m = makeMeteor('roca');
+  m.type = id; m.pal = V; m.gx = G; m.r = G.r; m.vx *= G.sp; m.vy *= G.sp; m.sp0 *= G.sp; m.bd = Math.atan2(m.vy, m.vx);
+  m.gcd = rand(1.2, 2.6); m.oa = rand(0, 6.28); m.os = Math.random() < .5 ? 1 : -1; m.cx = rand(W * .3, W * .7); m.cy = rand(H * .32, H * .68); m.gs = 0; m.gt = rand(1, 2); m.burst = 0; m.bt = 0; m.tele = 0; m.warn = 0;
+  return m;
+}
+function genTick(m, dt, born) {
+  const G = m.gx, sp = m.sp0, aim = Math.atan2(player.y - m.y, player.x - m.x);
+  if (!m.entered && m.x > 20 && m.x < W - 20 && m.y > 45 && m.y < H - 20) m.entered = true;
+  switch (G.mv) {
+    case 'onda': { const q = Math.sin(m.age * 3.2 + m.seed) * sp * .9; m.vx = Math.cos(m.bd) * sp - Math.sin(m.bd) * q; m.vy = Math.sin(m.bd) * sp + Math.cos(m.bd) * q; break; }
+    case 'orbita': {
+      if (m.age > 9) { const a = Math.atan2(m.y - m.cy, m.x - m.cx); m.vx = Math.cos(a) * sp * 1.4; m.vy = Math.sin(a) * sp * 1.4; }
+      else { m.oa += m.os * dt * (sp / 110) * .9; const tx = m.cx + Math.cos(m.oa) * 150, ty = m.cy + Math.sin(m.oa) * 150, dx = tx - m.x, dy = ty - m.y, d = Math.hypot(dx, dy) || 1, v = Math.min(sp * 1.6, d * 3); m.vx = dx / d * v; m.vy = dy / d * v; }
+      break;
+    }
+    case 'embiste': {
+      const t = (m.age + m.seed) % 3.4;
+      if (t < 2.3) { m.gs = 0; m.tele = 0; m.vx = Math.cos(m.bd) * sp * .4; m.vy = Math.sin(m.bd) * sp * .4; }
+      else if (t < 2.8) { m.tele = 1; m.vx = m.vy = 0; }
+      else { m.tele = 0; if (!m.gs) { m.gs = 1; m.bd = aim; } m.vx = Math.cos(m.bd) * sp * 3; m.vy = Math.sin(m.bd) * sp * 3; }
+      break;
+    }
+    case 'acecha': { const cur = Math.atan2(m.vy, m.vx); let d = aim - cur; while (d > Math.PI) d -= 6.283; while (d < -Math.PI) d += 6.283; const na = cur + clamp(d, -.9 * dt, .9 * dt); m.vx = Math.cos(na) * sp * .8; m.vy = Math.sin(na) * sp * .8; break; }
+    case 'rebota': { if (m.entered) { if ((m.x < m.r && m.vx < 0) || (m.x > W - m.r && m.vx > 0)) m.vx = -m.vx; if ((m.y < m.r + 40 && m.vy < 0) || (m.y > H - m.r && m.vy > 0)) m.vy = -m.vy; } break; }
+    case 'espiral': { const a = Math.atan2(m.vy, m.vx) + dt * (.6 + m.age * .12) * m.os; m.vx = Math.cos(a) * sp; m.vy = Math.sin(a) * sp; break; }
+    case 'salta': {
+      m.vx = Math.cos(m.bd) * sp * .35; m.vy = Math.sin(m.bd) * sp * .35;
+      if (m.warn > 0) { m.warn -= dt; if (m.warn <= 0) { burst(m.x, m.y, 10, [m.pal.fire[0], m.pal.fire[2]], 160, .3); m.x = m.tx; m.y = m.ty; } }
+      else { m.gt -= dt; if (m.gt <= 0 && m.entered) { m.gt = rand(2.2, 3.2); m.warn = .7; const a = rand(0, 6.28), d = rand(130, 200); m.tx = clamp(player.x + Math.cos(a) * d, 40, W - 40); m.ty = clamp(player.y + Math.sin(a) * d, 70, H - 40); } }
+      break;
+    }
+  }
+  if (!m.entered || m.preview) return;
+  const room = meteors.length + born.length < 56, shoot = a => { if (room) born.push(makeFrag(m.x, m.y, a, 170 + Math.min(level, 99) * 1.2, TYPES.plasma)); };
+  if (m.burst > 0) { m.bt -= dt; if (m.bt <= 0) { m.bt = .18; m.burst--; shoot(aim); tone(760, .06, 'square', .03, -300); } }
+  m.gcd -= dt;
+  if (m.gcd <= 0 && G.at !== 'ninguno') {
+    m.gcd = G.cd * rand(.85, 1.15);
+    if (G.at === 'apunta') { shoot(aim); tone(700, .08, 'square', .03, -300); }
+    else if (G.at === 'radial') { const n = G.n > 5 ? 8 : 6, a0 = rand(0, 6.28); for (let k = 0; k < n; k++) shoot(a0 + k * 6.283 / n); tone(520, .12, 'square', .04, -200); }
+    else if (G.at === 'rafaga') { m.burst = 3; m.bt = 0; }
+    else if (G.at === 'minas') { if (room) born.push(makeFrag(m.x, m.y, 0, 0, TYPES.mine)); }
+    else if (G.at === 'anillo') { rings.push({ x: m.x, y: m.y, r: 24, v: 140 }); tone(110, .2, 'sine', .05, -40); }
+  }
+}
+function drawGenShape(G, R, t, P, target, eyes, m) {
+  ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = '#14122e';
+  const ag = ctx.createRadialGradient(0, 0, R * .4, 0, 0, R * 1.9); ag.addColorStop(0, P.fire[1] + '55'); ag.addColorStop(1, P.fire[1] + '00'); ctx.fillStyle = ag; ctx.globalCompositeOperation = 'lighter'; ctx.beginPath(); ctx.arc(0, 0, R * 1.9, 0, 6.28); ctx.fill(); ctx.globalCompositeOperation = 'source-over';
+  const g = ctx.createRadialGradient(-R * .3, -R * .3, 2, 0, 0, R * 1.2); g.addColorStop(0, P.body[0]); g.addColorStop(.55, P.body[1]); g.addColorStop(1, P.body[2]); ctx.fillStyle = g;
+  const n = G.n;
+  if (G.body === 0) { ctx.beginPath(); for (let k = 0; k <= 48; k++) { const a = k / 48 * 6.283, rr = R * (1 + .14 * Math.sin(n * a + t * 2)); k ? ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) : ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); } ctx.closePath(); ctx.fill(); ctx.stroke(); }
+  else if (G.body === 1) { ctx.beginPath(); for (let k = 0; k < n * 2; k++) { const a = k / (n * 2) * 6.283 + t * .5, rr = k % 2 ? R * .62 : R * 1.3; k ? ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) : ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); } ctx.closePath(); ctx.fill(); ctx.stroke(); }
+  else if (G.body === 2) { ctx.beginPath(); ctx.arc(0, 0, R, 0, 6.28); ctx.fill(); ctx.stroke(); ctx.fillStyle = P.fire[1]; ctx.beginPath(); ctx.arc(0, 0, R * .42, 0, 6.28); ctx.fill(); ctx.stroke(); for (let k = 0; k < Math.min(n, 6); k++) { const a = t * 1.8 + k * 6.283 / Math.min(n, 6); ctx.fillStyle = P.body[0]; ctx.beginPath(); ctx.arc(Math.cos(a) * R * 1.3, Math.sin(a) * R * 1.3, R * .16, 0, 6.28); ctx.fill(); ctx.stroke(); } }
+  else if (G.body === 3) { ctx.beginPath(); ctx.moveTo(0, -R * 1.3); ctx.lineTo(R * .8, 0); ctx.lineTo(0, R * 1.3); ctx.lineTo(-R * .8, 0); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, -R * 1.3); ctx.lineTo(0, R * 1.3); ctx.moveTo(-R * .8, 0); ctx.lineTo(R * .8, 0); ctx.stroke(); }
+  else { const tn = Math.min(n, 7); ctx.strokeStyle = P.body[1]; ctx.lineWidth = 4; for (let k = 0; k < tn; k++) { const x0 = (k / (tn - 1) - .5) * R * 1.6; ctx.beginPath(); ctx.moveTo(x0, R * .4); for (let j = 1; j <= 5; j++) ctx.lineTo(x0 + Math.sin(t * 4 + k + j) * R * .12, R * .4 + j * R * .24); ctx.stroke(); } ctx.strokeStyle = '#14122e'; ctx.lineWidth = 3; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R, Math.PI, 0); ctx.quadraticCurveTo(R * .6, R * .55, 0, R * .5); ctx.quadraticCurveTo(-R * .6, R * .55, -R, 0); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+  if (m && m.tele) { ctx.fillStyle = 'rgba(255,60,60,' + (.25 + .25 * Math.sin(t * 30)) + ')'; ctx.beginPath(); ctx.arc(0, 0, R * 1.15, 0, 6.28); ctx.fill(); }
+  if (eyes) {
+    const ea = target ? Math.atan2(target.y - (m ? m.y : 0), target.x - (m ? m.x : 0)) : 0;
+    for (let e = 0; e < G.eyes; e++) { const ex = (e - (G.eyes - 1) / 2) * R * .5, ey = -R * .12; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ex, ey, R * .2, 0, 6.28); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#14122e'; ctx.beginPath(); ctx.arc(ex + Math.cos(ea) * R * .07, ey + Math.sin(ea) * R * .07, R * .09, 0, 6.28); ctx.fill(); }
+  }
+}
+function drawGen(m) {
+  const t = performance.now() / 1000 + m.seed;
+  if (m.warn > 0) { ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(m.tx, m.ty, 26 + (m.warn * 20), 0, 6.28); ctx.stroke(); }
+  ctx.save(); ctx.translate(m.x, m.y); ctx.globalAlpha = m.warn > 0 ? .55 : 1;
+  drawGenShape(m.gx, m.r, t, m.pal, m.preview ? null : player, m.gx.eyes, m);
+  ctx.restore();
+}
+function bossScript(N, ph, n, H) {
+  const A = N.script[ph - 1][n % N.script[ph - 1].length];
+  if (A[0] === 'R') H.radial(A[1], rand(0, 6.28)); else if (A[0] === 'F') H.fan(A[1], A[2]); else if (A[0] === 'RING') H.ring(); else if (A[0] === 'B') H.boom(A[1]);
+  else if (A[0] === 'X') { const ay = player.y; H.shotAt(-10, ay, 0, 230); H.shotAt(W + 10, ay, Math.PI, 230); H.shotAt(-10, ay - 60, 0, 230); H.shotAt(W + 10, ay + 60, Math.PI, 230); }
+  else if (A[0] === 'D') { H.radial(A[1], 0); H.radial(A[1], Math.PI / A[1]); }
+}
+function makeVariant(id) {
+  const V = TYPES[id], m = makeMeteor(V.vbase);
+  m.pal = V; m.r *= V.rs; m.r0 = m.r; m.vx *= V.sm; m.vy *= V.sm; m.sp0 *= V.sm; m.vid = id; m.vtrait = V.trait; m.vshoot = rand(1.5, 3);
+  return m;
+}
+function variantTick(m, dt, born) {
+  if (m.vtrait === 'disparo' && m.entered && !m.preview) {
+    m.vshoot -= dt;
+    if (m.vshoot <= 0) { m.vshoot = rand(2.6, 3.8); born.push(makeFrag(m.x, m.y, Math.atan2(player.y - m.y, player.x - m.x), 190 + Math.min(level, 99) * 1.5, TYPES.plasma)); tone(700, .08, 'square', .03, -300); }
+  } else if (m.vtrait === 'acelera') {
+    const sp = Math.hypot(m.vx, m.vy);
+    if (sp > 0 && sp < m.sp0 * 2.2) { const k = 1 + .22 * dt; m.vx *= k; m.vy *= k; }
+  } else if (m.vtrait === 'pulsa') { m.r = m.r0 * (1 + .22 * Math.sin(m.age * 3 + m.seed)); }
+}
 function makeMeteor(type) {
   type = type || pickType();
+  if (TYPES[type] && TYPES[type].gen) return makeGen(type);
+  if (TYPES[type] && TYPES[type].vbase) return makeVariant(type);
   let r = rand(22, 36), spm = 1;
   if (type === 'cometa') { r = rand(13, 17); spm = 2; }
   else if (type === 'gigante') { r = rand(48, 58); spm = .55; }
@@ -3664,6 +3814,8 @@ function update(dt) {
   for (let i = meteors.length - 1; i >= 0; i--) {
     const m = meteors[i];
     m.age += dt; m.rot += m.vr * dt;
+    if (m.vtrait) variantTick(m, dt, born);
+    if (m.gx) genTick(m, dt, born);
     let vx = m.vx, vy = m.vy;
     if (m.type === 'zigzag') {
       const sp = Math.hypot(m.vx, m.vy) || 1, w = Math.cos(m.age * 4 + m.seed) * 150;
@@ -3698,7 +3850,7 @@ function update(dt) {
     }
     if (m.type === 'madre') {
       m.spawnT -= dt;
-      if (m.spawnT <= 0 && onScreen) { m.spawnT = 2.5; born.push(makeFrag(m.x, m.y, Math.atan2(player.y - m.y, player.x - m.x) + rand(-.25, .25), 250 + level * 8, TYPES.madre)); }
+      if (m.spawnT <= 0 && onScreen) { m.spawnT = 2.5; born.push(makeFrag(m.x, m.y, Math.atan2(player.y - m.y, player.x - m.x) + rand(-.25, .25), 250 + Math.min(level, 99) * 8, TYPES.madre)); }
     }
     if (m.type === 'doble') { // mancuerna: dos rocas que giran
       m.ang += 2.0 * dt;
@@ -3751,7 +3903,7 @@ function update(dt) {
       if (m.type === 'marciano') { const sp = Math.hypot(m.vx, m.vy) || 1, w = Math.cos(m.age * 3 + m.seed) * 70; m.x += (-m.vy / sp) * w * dt; m.y += (m.vx / sp) * w * dt; }
       if (m.type === 'tirador' && onScreen) {
         m.shootT -= dt;
-        if (m.shootT <= 0) { m.shootT = 1.9; if (meteors.length + born.length < 60) born.push(makeFrag(m.x, m.y, Math.atan2(player.y - m.y, player.x - m.x), 210 + level * 2, TYPES.plasma)); tone(700, .1, 'square', .04, -300); }
+        if (m.shootT <= 0) { m.shootT = 1.9; if (meteors.length + born.length < 60) born.push(makeFrag(m.x, m.y, Math.atan2(player.y - m.y, player.x - m.x), 210 + Math.min(level, 99) * 2, TYPES.plasma)); tone(700, .1, 'square', .04, -300); }
       }
       if (m.type === 'teletransporte') {
         if (m.warn > 0) { m.warn -= dt; if (m.warn <= 0) { burst(m.x, m.y, 12, ['#9ffcff', '#fff'], 180, .4); m.x = m.tx; m.y = m.ty; burst(m.x, m.y, 14, ['#9ffcff', '#fff'], 180, .4); m.tpT = 2.2; } }
@@ -3774,11 +3926,11 @@ function update(dt) {
       }
       if (m.type === 'trifuego' && onScreen) {
         m.shootT -= dt;
-        if (m.shootT <= 0) { m.shootT = 2.7; if (meteors.length + born.length < 56) { const a = Math.atan2(player.y - m.y, player.x - m.x); for (const d of [-.3, 0, .3]) born.push(makeFrag(m.x, m.y, a + d, 200 + level * 2, TYPES.fuego)); } tone(520, .12, 'square', .04, -200); }
+        if (m.shootT <= 0) { m.shootT = 2.7; if (meteors.length + born.length < 56) { const a = Math.atan2(player.y - m.y, player.x - m.x); for (const d of [-.3, 0, .3]) born.push(makeFrag(m.x, m.y, a + d, 200 + Math.min(level, 99) * 2, TYPES.fuego)); } tone(520, .12, 'square', .04, -200); }
       }
       if (m.type === 'glacial' && onScreen) {
         m.shootT -= dt;
-        if (m.shootT <= 0) { m.shootT = 2.9; if (meteors.length + born.length < 56) born.push(makeFrag(m.x, m.y, Math.atan2(player.y - m.y, player.x - m.x), 185 + level * 2, TYPES.hieloorb)); tone(1000, .1, 'sine', .04, -400); }
+        if (m.shootT <= 0) { m.shootT = 2.9; if (meteors.length + born.length < 56) born.push(makeFrag(m.x, m.y, Math.atan2(player.y - m.y, player.x - m.x), 185 + Math.min(level, 99) * 2, TYPES.hieloorb)); tone(1000, .1, 'sine', .04, -400); }
       }
       if (m.type === 'repulsor') {
         const d = Math.hypot(m.x - player.x, m.y - player.y);
@@ -3834,7 +3986,7 @@ function update(dt) {
     if (m.type === 'explosivo' && m.age > m.fuse && onScreen) {
       burst(m.x, m.y, 26, ['#ff2a2a', '#ff8a1f', '#fff3a0'], 260, .6);
       const a0 = rand(0, 6.283);
-      for (let k = 0; k < 3; k++) born.push(makeFrag(m.x, m.y, a0 + k * 2.094, 230 + level * 10));
+      for (let k = 0; k < 3; k++) born.push(makeFrag(m.x, m.y, a0 + k * 2.094, 230 + Math.min(level, 99) * 10));
       meteors.splice(i, 1); continue;
     }
     if (m.type === 'buscador' && m.age > 8) { burst(m.x, m.y, 18, ['#7dffb0', '#eafff2', '#10d070'], 200, .5); meteors.splice(i, 1); continue; }
@@ -4147,8 +4299,8 @@ function currentButtons() {
     { x: 560, y: 12, w: 176, h: 34, fs: 13, label: 'RANKING ONLINE', action: () => { recTab = 3; recBack = 'menu'; rk.board = 0; rk.page = 0; state = 'records'; rkLoad(); } },
     { x: 16, y: 12, w: 150, h: 34, fs: 13, label: LANG_NAMES[LANG], action: () => setLang(LANGS[(LANGS.indexOf(LANG) + 1) % LANGS.length]) },
     ...(TOUCH_MODE ? [{ x: 16, y: 52, w: 150, h: 34, fs: 12, label: isFull() ? 'SALIR PANT. COMPLETA' : 'PANTALLA COMPLETA', action: () => { isFull() ? leaveFull() : goFull(); } }, { x: 16, y: 92, w: 150, h: 34, fs: 12, label: ['FORMATO: AJUSTAR', 'FORMATO: ESTIRAR', 'FORMATO: LLENAR'][FMT], action: () => { FMT = (FMT + 1) % 3; try { localStorage.setItem('gg_fmt', String(FMT)); } catch (e) {} resize(); } }] : []),
-    { x: 270, y: 318, w: 260, h: 40, label: save.maxLevel > 0 || save.cp ? `CONTINUAR: NIVEL ${save.maxLevel + 1}` : 'JUGAR', action: () => startGame(save.maxLevel, true) },
-    { x: 270, y: 364, w: 127, h: 40, label: 'NIVELES', action: () => { state = 'levels'; } },
+    { x: 270, y: 318, w: 260, h: 40, label: save.maxLevel > 0 || save.cp ? `CONTINUAR: NIVEL ${Math.min(save.maxLevel, LEVELS.length - 1) + 1}` : 'JUGAR', action: () => startGame(save.maxLevel, true) },
+    { x: 270, y: 364, w: 127, h: 40, label: 'NIVELES', action: () => { lvPage = Math.min(Math.floor(save.maxLevel / 100), Math.ceil(LEVELS.length / 100) - 1); state = 'levels'; } },
     { x: 403, y: 364, w: 127, h: 40, label: 'MODOS', action: () => { state = 'modes'; } },
     { x: 270, y: 410, w: 127, h: 40, label: 'MEJORAS', action: () => { shopMsg = ''; shopBack = 'menu'; state = 'shop'; } },
     { x: 403, y: 410, w: 127, h: 40, label: 'VESTUARIO', action: () => { wardMsg = ''; wardBack = 'menu'; state = 'wardrobe'; } },
@@ -4161,7 +4313,12 @@ function currentButtons() {
     ] : [{ x: 270, y: 548, w: 260, h: 40, label: soundOn ? 'SONIDO: SÍ' : 'SONIDO: NO', action: () => { soundOn = !soundOn; } }])];
   if (state === 'levels') {
     const bs = [{ x: 300, y: 548, w: 200, h: 40, label: 'VOLVER', action: () => { state = 'menu'; } }];
-    LEVELS.forEach((L, i) => { if (i <= save.maxLevel) bs.push({ x: 22 + (i % 10) * 77, y: 108 + Math.floor(i / 10) * 43, w: 70, h: 28, label: String(i + 1), action: () => startGame(i) }); });
+    LEVELS.forEach((L, i) => { if (Math.floor(i / 100) === lvPage && i <= save.maxLevel) bs.push({ x: 22 + (i % 10) * 77, y: 108 + Math.floor((i % 100) / 10) * 43, w: 70, h: 28, label: String(i + 1), action: () => startGame(i) }); });
+    if (LEVELS.length > 100) {
+      const np = Math.ceil(LEVELS.length / 100);
+      if (lvPage > 0) bs.push({ x: 160, y: 548, w: 100, h: 40, label: '◀', action: () => { lvPage--; kbFocus = 0; } });
+      if (lvPage < np - 1) bs.push({ x: 540, y: 548, w: 100, h: 40, label: '▶', action: () => { lvPage++; kbFocus = 0; } });
+    }
     return bs;
   }
   if (state === 'credits') return [{ x: 300, y: 536, w: 200, h: 46, label: 'CONTINUAR', action: () => { state = 'win'; } }];
@@ -4600,8 +4757,10 @@ function drawLevels() {
   dim(.6);
   text('SELECCIONAR NIVEL', W / 2, 52, 36, '#ffe27a');
   text('Los niveles se desbloquean al superarlos', W / 2, 92, 15, '#c9d3ff');
+  if (LEVELS.length > 100) text(lvPage === 0 ? `Página 1/${Math.ceil(LEVELS.length / 100)}  ·  cada lunes se añaden 10 niveles nuevos` : `Página ${lvPage + 1}/${Math.ceil(LEVELS.length / 100)}  ·  niveles semanales`, W / 2, 76, 12, '#7ef0a8');
   LEVELS.forEach((L, i) => {
-    const x = 22 + (i % 10) * 77, y = 108 + Math.floor(i / 10) * 43, ok = i <= save.maxLevel;
+    if (Math.floor(i / 100) !== lvPage) return;
+    const x = 22 + (i % 10) * 77, y = 108 + Math.floor((i % 100) / 10) * 43, ok = i <= save.maxLevel;
     if (!ok) { ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 3; rr(x, y, 70, 28, 9); ctx.fill(); ctx.stroke(); text('🔒', x + 35, y + 14, 15, '#888'); }
     { const nm = tr(L.name); text(nm.length > 12 ? nm.slice(0, 11) + '…' : nm, x + 35, y + 37, 9, ok ? (L.boss ? '#ff9a9a' : '#fff') : '#888'); }
   });
@@ -4680,6 +4839,9 @@ function drawIntro(t) {
   } else if (L.boss === 'corazon') {
     text('¡JEFE FINAL: EL CORAZÓN DE LA GALAXIA!', W / 2, 462, 22, '#ff7a9a');
     text('Ondas, rayo giratorio, ecos, supernovas y fénix. ¡Es el último enemigo de verdad!', W / 2, 494, 14, '#ffd0dc');
+  } else if (L.boss && NEOB[L.boss] && NEOB[L.boss].gen) {
+    text('¡JEFE SEMANAL: ' + NEOB[L.boss].name + '!', W / 2, 462, 20, BOSS_COL[L.boss] || '#ffd23f');
+    text('Un jefe nuevo con ataques que no has visto. ¡Cambia cada lunes!', W / 2, 494, 14, '#e6ebf5');
   }
 }
 function drawScene(t) {
